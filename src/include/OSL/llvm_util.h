@@ -58,6 +58,7 @@ enum class TargetISA {
     NONE,
     x64,
     SSE4_2,
+    NEON,
     AVX,
     AVX2,
     AVX2_noFMA,

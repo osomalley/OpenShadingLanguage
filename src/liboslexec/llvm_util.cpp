@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: BSD-3-Clause
 // https://github.com/AcademySoftwareFoundation/OpenShadingLanguage
 
+// #define OSL_DEV 1
 
 #include <cinttypes>
 #include <memory>
@@ -37,6 +38,7 @@ OSL_GCC_PRAGMA(GCC diagnostic ignored "-Wmaybe-uninitialized")
 #include <llvm/IR/IRBuilder.h>
 #include <llvm/IR/Instructions.h>
 #include <llvm/IR/Intrinsics.h>
+#include <llvm/IR/IntrinsicsAArch64.h>
 #include <llvm/IR/IntrinsicsX86.h>
 #include <llvm/IR/LLVMContext.h>
 #include <llvm/IR/LegacyPassManager.h>
@@ -1175,10 +1177,20 @@ populateCpuFeatures()
 {
 #if OSL_LLVM_VERSION >= 190
     sCpuFeatures = llvm::sys::getHostCPUFeatures();
-    return true;
+    bool ok      = true;
 #else
-    return llvm::sys::getHostCPUFeatures(sCpuFeatures);
+    bool ok = llvm::sys::getHostCPUFeatures(sCpuFeatures);
 #endif
+#if defined(__aarch64__) || defined(_M_ARM64)
+    // For some reason, LLVM reports them on only on linux
+    // and not on macos or windows. This will probably
+    // change in the future. Since AArch64 gurantees
+    // support for this, its probably fine
+    sCpuFeatures["neon"]     = true;
+    sCpuFeatures["fp-armv8"] = true;
+    ok                       = true;
+#endif
+    return ok;
 }
 
 
@@ -1197,7 +1209,7 @@ initCpuFeatures()
 // So if you change the target cpu or features in liboslexec/CMakeList.txt
 // for any of the wide libraries, please update here to match
 static const char* target_isa_names[]
-    = { "UNKNOWN", "none",       "x64",    "SSE4.2",       "AVX",
+    = { "UNKNOWN", "none",       "x64",    "SSE4.2",       "NEON", "AVX",
         "AVX2",    "AVX2_noFMA", "AVX512", "AVX512_noFMA", "host" };
 
 
@@ -1212,6 +1224,9 @@ static const char* required_cpu_features_by_SSE4_2[]
     = { "cx16", "fxsr", "mmx", "popcnt",
         // "sahf", // we shouldn't need/require this feature
         "sse", "sse2", "sse3", "sse4.1", "sse4.2", "ssse3", "x87" };
+
+// clang: -march=armv8-a
+static const char* required_cpu_features_by_NEON[] = { "neon", "fp-armv8" };
 
 // clang: -march=corei7-avx
 // icc: -xAVX
@@ -1310,6 +1325,7 @@ get_required_cpu_features_for(TargetISA target)
     case TargetISA::NONE: return {};
     case TargetISA::x64: return required_cpu_features_by_x64;
     case TargetISA::SSE4_2: return required_cpu_features_by_SSE4_2;
+    case TargetISA::NEON: return required_cpu_features_by_NEON;
     case TargetISA::AVX: return required_cpu_features_by_AVX;
     case TargetISA::AVX2: return required_cpu_features_by_AVX2;
     case TargetISA::AVX2_noFMA: return required_cpu_features_by_AVX2_noFMA;
@@ -1429,6 +1445,12 @@ LLVM_Util::detect_cpu_features(TargetISA requestedISA, bool no_fma)
     case TargetISA::SSE4_2:
         if (supports_isa(TargetISA::SSE4_2)) {
             m_target_isa = TargetISA::SSE4_2;
+            break;
+        }
+        OSL_FALLTHROUGH;
+    case TargetISA::NEON:
+        if (supports_isa(TargetISA::NEON)) {
+            m_target_isa = TargetISA::NEON;
             break;
         }
         OSL_FALLTHROUGH;
