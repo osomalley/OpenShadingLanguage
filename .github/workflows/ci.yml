@@ -407,6 +407,7 @@ jobs:
             cxx_compiler: /usr/bin/clang++
             cxx_std: 17
             python_ver: "3.13"
+            batched: b4_NEON
             openimageio_ver: main
           - desc: MacOS-26-ARM aclang21/C++17/py3.14 llvm23 oiio-main
             runner: macos-26
@@ -416,6 +417,7 @@ jobs:
             cxx_std: 17
             python_ver: "3.14"
             openimageio_ver: main
+            batched: b4_NEON
             # OSL_TEST_CPP_BACKEND=1 also exercises the C++ source-gen backend
             # (debug_output_cpp=3) on macOS, validating the .dylib DSO path.
             setenvs: export OSL_TEST_CPP_BACKEND=1
