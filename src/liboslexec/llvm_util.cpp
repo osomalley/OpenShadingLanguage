@@ -3582,25 +3582,38 @@ LLVM_Util::mask_as_int(llvm::Value* mask)
             llvm::Value* w4_int_mask = builder().CreateSExt(mask,
                                                             type_wide_int());
 
-            // Now we will use the horizontal sign extraction intrinsic
-            // to build a 32 bit mask value. However the only 256bit
-            // version works on floats, so we will cast from int32 to
-            // float beforehand
-            llvm::Type* w4_float_type  = llvm_vector_type(m_llvm_type_float, 4);
-            llvm::Value* w4_float_mask = builder().CreateBitCast(w4_int_mask,
-                                                                 w4_float_type);
+            if (m_target_isa == TargetISA::NEON) {
+                // NEON has no movmskps equivalent. We have lanes are all
+                // ones or all zeros, so an AND with <1,2,4,8> and sum to
+                // get lane i in bit i.
+                const uint32_t lane_bit_values[4] = { 1, 2, 4, 8 };
+                llvm::Constant* lane_bits
+                    = llvm::ConstantDataVector::get(context(), lane_bit_values);
+                llvm::Value* weighted = builder().CreateAnd(w4_int_mask,
+                                                            lane_bits);
+                llvm::Value* sum      = builder().CreateAddReduce(weighted);
+                return sum;
+            } else {
+                // Now we will use the horizontal sign extraction intrinsic
+                // to build a 32 bit mask value. However the only 256bit
+                // version works on floats, so we will cast from int32 to
+                // float beforehand
+                llvm::Type* w4_float_type = llvm_vector_type(m_llvm_type_float,
+                                                             4);
+                llvm::Value* w4_float_mask
+                    = builder().CreateBitCast(w4_int_mask, w4_float_type);
 
-            // Now we will use the horizontal sign extraction intrinsic
-            // to build a 32 bit mask value.
-            llvm::Function* func
-                = getIntrinsicDeclaration(module(),
-                                          llvm::Intrinsic::x86_sse_movmsk_ps);
+                // Now we will use the horizontal sign extraction intrinsic
+                // to build a 32 bit mask value.
+                llvm::Function* func = getIntrinsicDeclaration(
+                    module(), llvm::Intrinsic::x86_sse_movmsk_ps);
 
-            llvm::Value* args[1]   = { w4_float_mask };
-            llvm::Value* int4_mask = builder().CreateCall(func,
-                                                          toArrayRef(args));
+                llvm::Value* args[1]   = { w4_float_mask };
+                llvm::Value* int4_mask = builder().CreateCall(func,
+                                                              toArrayRef(args));
 
-            return int4_mask;
+                return int4_mask;
+            }
         }
         default: {
             OSL_ASSERT(0 && "unsupported native bit mask width");
@@ -3641,26 +3654,38 @@ LLVM_Util::mask4_as_int8(llvm::Value* mask)
     } else {
         // Convert <4 x i1> -> <4 x i32>
         llvm::Value* w4_int_mask = builder().CreateSExt(mask, type_wide_int());
+        if (m_target_isa == TargetISA::NEON) {
+            // NEON has no movmskps equivalent. We have lanes are all
+            // ones or all zeros, so an AND with <1,2,4,8> and sum to
+            // get lane i in bit i.
+            const uint32_t lane_bit_values[4] = { 1, 2, 4, 8 };
+            llvm::Constant* lane_bits
+                = llvm::ConstantDataVector::get(context(), lane_bit_values);
+            llvm::Value* weighted = builder().CreateAnd(w4_int_mask, lane_bits);
+            llvm::Value* sum      = builder().CreateAddReduce(weighted);
+            llvm::Value* sum_i8   = builder().CreateTrunc(sum, type_int8());
+            return sum_i8;
+        } else {
+            // Now we will use the horizontal sign extraction intrinsic
+            // to build a 32 bit mask value. However the only 256bit
+            // version works on floats, so we will cast from int32 to
+            // float beforehand
+            llvm::Type* w4_float_type  = llvm_vector_type(m_llvm_type_float, 4);
+            llvm::Value* w4_float_mask = builder().CreateBitCast(w4_int_mask,
+                                                                 w4_float_type);
 
-        // Now we will use the horizontal sign extraction intrinsic
-        // to build a 32 bit mask value. However the only 256bit
-        // version works on floats, so we will cast from int32 to
-        // float beforehand
-        llvm::Type* w4_float_type  = llvm_vector_type(m_llvm_type_float, 4);
-        llvm::Value* w4_float_mask = builder().CreateBitCast(w4_int_mask,
-                                                             w4_float_type);
+            // Now we will use the horizontal sign extraction intrinsic
+            // to build a 32 bit mask value.
+            llvm::Function* func
+                = getIntrinsicDeclaration(module(),
+                                          llvm::Intrinsic::x86_sse_movmsk_ps);
 
-        // Now we will use the horizontal sign extraction intrinsic
-        // to build a 32 bit mask value.
-        llvm::Function* func
-            = getIntrinsicDeclaration(module(),
-                                      llvm::Intrinsic::x86_sse_movmsk_ps);
+            llvm::Value* args[1] = { w4_float_mask };
+            llvm::Value* int32   = builder().CreateCall(func, toArrayRef(args));
+            llvm::Value* i8 = builder().CreateIntCast(int32, type_int8(), true);
 
-        llvm::Value* args[1] = { w4_float_mask };
-        llvm::Value* int32   = builder().CreateCall(func, toArrayRef(args));
-        llvm::Value* i8 = builder().CreateIntCast(int32, type_int8(), true);
-
-        return i8;
+            return i8;
+        }
     }
 }
 
