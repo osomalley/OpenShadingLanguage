@@ -656,6 +656,7 @@ ShadingSystem::configure_batch_execution_at(int width)
                     m_impl->attribute("llvm_jit_target",
                                       LLVM_Util::target_isa_name(
                                           TargetISA::NEON));
+                m_impl->attribute("llvm_jit_fma", 0);
                 return true;
             }
 #    endif
