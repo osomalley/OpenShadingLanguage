@@ -91,7 +91,6 @@ ColorSystem::fromString(ustringhash colorspace)
 }
 
 
-
 namespace {
 
 

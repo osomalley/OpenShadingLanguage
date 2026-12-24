@@ -2825,12 +2825,14 @@ llvm_gen_texture_options(BackendLLVM& rop, int opnum, int first_optional_arg,
         }
         if (name == Strings::colorspace && valtype == TypeDesc::STRING) {
             if (Val.is_constant()) {
+                ustring from = Val.get_string();
+                // Goes from OSL's working space to the texture system's which may be different
                 int id = rop.shadingsys().texturesys()->get_colortransform_id(
-                    Val.get_string(), ustring());
+                    from, ustring());
                 if (id < 0) {
                     rop.shadingcontext()->errorfmt(
-                        "Unknown texture colorspace \"{}\" ({}:{})",
-                        Val.get_string(), op.sourcefile(), op.sourceline());
+                        "Unknown texture color space \"{}\" ({}:{})", from,
+                        op.sourcefile(), op.sourceline());
                     continue;
                 }
                 osl_texture_set_colorspace(tex_opt, id);
