@@ -4,6 +4,10 @@
 
 #pragma once
 
+#include <unordered_map>
+#include <utility>
+
+#include <OpenImageIO/hash.h>
 #include <OpenImageIO/ustring.h>
 
 #include <OSL/oslexec.h>
@@ -139,7 +143,26 @@ private:
                          OptixProgramGroup* pg);
 
     std::string m_materials_ptx;
-    std::unordered_map<ustringhash, optix::TextureSampler> m_samplers;
+
+    struct TextureKey {
+        ustringhash filename;
+        int cs_id;
+
+        bool operator==(const TextureKey& other) const
+        {
+            return filename == other.filename && cs_id == other.cs_id;
+        }
+    };
+
+    struct TextureKeyHash {
+        size_t operator()(const TextureKey& key) const
+        {
+            return OIIO::fasthash::fasthash64(
+                { uint64_t(key.filename.hash()), uint64_t(key.cs_id) });
+        }
+    };
+    std::unordered_map<TextureKey, optix::TextureSampler, TextureKeyHash>
+        m_samplers;
 
     // CUdeviceptrs that need to be freed after we are done
     std::vector<CUdeviceptr> m_ptrs_to_free;

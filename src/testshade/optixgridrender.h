@@ -4,6 +4,9 @@
 
 #pragma once
 
+#include <unordered_map>
+
+#include <OpenImageIO/hash.h>
 #include <OpenImageIO/ustring.h>
 
 #include <OSL/oslexec.h>
@@ -98,7 +101,26 @@ private:
     const unsigned long OSL_PRINTF_BUFFER_SIZE = 8 * 1024 * 1024;
 
     std::string m_materials_ptx;
-    std::unordered_map<ustringhash, optix::TextureSampler> m_samplers;
+
+    struct TextureKey {
+        ustringhash filename;
+        int cs_id;
+
+        bool operator==(const TextureKey& other) const
+        {
+            return filename == other.filename && cs_id == other.cs_id;
+        }
+    };
+
+    struct TextureKeyHash {
+        size_t operator()(const TextureKey& key) const
+        {
+            return OIIO::fasthash::fasthash64(
+                { uint64_t(key.filename.hash()), uint64_t(key.cs_id) });
+        }
+    };
+    std::unordered_map<TextureKey, optix::TextureSampler, TextureKeyHash>
+        m_samplers;
 
     OSL::Matrix44 m_shader2common;  // "shader" space to "common" space matrix
     OSL::Matrix44 m_object2common;  // "object" space to "common" space matrix

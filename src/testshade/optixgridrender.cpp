@@ -803,9 +803,14 @@ OptixGridRenderer::good(TextureHandle* handle OSL_MAYBE_UNUSED)
 RendererServices::TextureHandle*
 OptixGridRenderer::get_texture_handle(ustring filename,
                                       ShadingContext* /*shading_context*/,
-                                      const TextureOpt* /*options*/)
+                                      const TextureOpt* options)
 {
-    auto itr = m_samplers.find(filename);
+    // TODO: This hash only includes colorspace buy may also
+    // include wrapping and interp modes too?
+    int cs_id = options ? options->colortransformid : 0;
+    TextureKey key { ustringhash(filename), cs_id };
+    auto itr = m_samplers.find(key);
+
     if (itr == m_samplers.end()) {
         // Open image to check the number of mip levels
         OIIO::ImageBuf image;
@@ -841,12 +846,12 @@ OptixGridRenderer::get_texture_handle(ustring filename,
 
             int32_t width = roi.width(), height = roi.height();
             level_pixels[level].resize(width * height * 4);
-            for (int j = 0; j < height; j++) {
-                for (int i = 0; i < width; i++) {
-                    image.getpixel(i, j, 0,
-                                   &level_pixels[level][((j * width) + i) * 4]);
-                }
-            }
+
+            TextureOpt opt;
+            opt.colortransformid = cs_id;
+            texturesys()->get_texels(filename, opt, level, 0, width, 0, height,
+                                     0, 1, 0, 4, OIIO::TypeFloat,
+                                     level_pixels[level].data());
 
             cudaArray_t miplevelArray;
             CUDA_CHECK(
@@ -890,9 +895,7 @@ OptixGridRenderer::get_texture_handle(ustring filename,
         cudaTextureObject_t cuda_tex = 0;
         CUDA_CHECK(
             cudaCreateTextureObject(&cuda_tex, &res_desc, &tex_desc, nullptr));
-        itr = m_samplers
-                  .emplace(std::move(filename.hash()), std::move(cuda_tex))
-                  .first;
+        itr = m_samplers.emplace(key, cuda_tex).first;
     }
     return reinterpret_cast<RendererServices::TextureHandle*>(itr->second);
 }
